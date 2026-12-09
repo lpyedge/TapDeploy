@@ -3,8 +3,10 @@
 [![CI](https://github.com/lpyedge/TapDeploy/actions/workflows/ci.yml/badge.svg)](https://github.com/lpyedge/TapDeploy/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**在瀏覽器中一鍵把預先建置好的應用部署到你自己的 Cloudflare 帳戶。**
 [English](README.md) | 繁體中文
+
+**在瀏覽器中一鍵把預先建置好的應用部署到你自己的 Cloudflare 帳戶。**
+
 
 發布者分享一個連結；使用者打開連結、登入 Cloudflare 一次、檢視將要建立的內容，然後確認。TapDeploy 會把發布者預先建置好的 Workers 與 Pages release，連同儲存與 binding，部署到使用者自己的帳戶，使用者想要的話也可以綁定自己的網域。整個流程在瀏覽器中進行；所有對 Cloudflare 的呼叫都由安裝器的伺服器代使用者發出（頁面無法直接呼叫 Cloudflare 的 API）。
 

@@ -3,8 +3,10 @@
 [![CI](https://github.com/lpyedge/TapDeploy/actions/workflows/ci.yml/badge.svg)](https://github.com/lpyedge/TapDeploy/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
+English | [繁體中文](README.zh-TW.md)
+
 **One-click deployment of prebuilt apps into your own Cloudflare account, from
-the browser.** English | [繁體中文](README.zh-TW.md)
+the browser.** 
 
 A publisher shares a link. The user opens it, signs in to Cloudflare once,
 reviews exactly what will be created, and confirms. TapDeploy deploys the
