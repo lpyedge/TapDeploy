@@ -5,6 +5,7 @@
 import type { DomainsEnvelope, GraphPlanRequest } from "./api.js";
 import type { DeclaredInput } from "./config-inputs.js";
 import { domainRequest, type HttpUnit, type RecordsByZone, type UnitDomainDraft } from "./domain-choices.js";
+import { requestExtraBindings, type ExtraBindingRow } from "./extra-binding-choices.js";
 import { requestNames, type NameRow } from "./name-choices.js";
 import type { V3MachineSnapshot } from "./v3-flow-machine.js";
 
@@ -71,6 +72,7 @@ export interface PlanRequestInput {
   hyperdriveUnits: readonly HyperdriveUnit[];
   hyperdriveChoices: HyperdriveChoices;
   names: readonly NameRow[];
+  extraBindings?: readonly ExtraBindingRow[];
   suppliedSecrets: readonly string[];
   paidRiskConfirmed: boolean;
   takeoverConfirmed: boolean;
@@ -79,6 +81,7 @@ export interface PlanRequestInput {
 export function buildPlanRequest(input: PlanRequestInput): GraphPlanRequest {
   const domains = domainRequest(input.httpUnits, input.domainDrafts, input.domainFacts, input.recordsByZone);
   const names = requestNames(input.names);
+  const extraBindings = requestExtraBindings(input.extraBindings ?? []);
   return {
     accountId: input.accountId,
     releaseProof: input.releaseProof,
@@ -90,6 +93,7 @@ export function buildPlanRequest(input: PlanRequestInput): GraphPlanRequest {
       ? { bindings: Object.fromEntries(input.hyperdriveUnits.map((unit) => [unit.unitId, { hyperdrive: { ...(input.hyperdriveChoices[unit.unitId] ?? {}) } }])) }
       : {}),
     ...(names ? { names } : {}),
+    ...(extraBindings ? { extraBindings } : {}),
     ...(input.suppliedSecrets.length > 0 ? { suppliedSecrets: [...input.suppliedSecrets] } : {}),
     paidRiskConfirmed: input.paidRiskConfirmed,
     ...(input.mode === "upgrade" && input.takeoverConfirmed ? { takeoverConfirmed: true } : {}),

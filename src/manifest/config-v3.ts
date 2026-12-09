@@ -154,6 +154,18 @@ interface ConfigV3Resource {
   metric?: "cosine" | "euclidean" | "dot-product";
 }
 
+type ConfigV3ExtraBindingKind = "r2" | "kv" | "d1" | "vectorize";
+
+/** A kind of existing account resource the user may bind to the app's Worker in addition to the release's own. */
+export interface ConfigV3ExtraBinding {
+  kind: ConfigV3ExtraBindingKind;
+  /** The most of this kind the user may add. Default 8. */
+  max?: number;
+  label?: string;
+  /** The Worker unit that gets them; required with several Workers. */
+  unit?: string;
+}
+
 interface ConfigV3Unit {
   id: string;
   kind: "worker" | "pages";
@@ -188,6 +200,7 @@ export interface ConfigV3 {
   inputs?: ConfigV3Input[];
   units?: ConfigV3Unit[];
   resources?: ConfigV3Resource[];
+  extraBindings?: ConfigV3ExtraBinding[];
   install?: ConfigV3Install;
 }
 
@@ -528,6 +541,21 @@ export function assertConfigV3Safe(config: ConfigV3): ConfigV3SafetyIssue[] {
   for (const input of config.inputs ?? []) {
     if (input.type === "secret" && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(input.key)) {
       issues.push({ field: `inputs.${input.key}`, detail: `secret input key "${input.key}" must be a valid Worker binding name` });
+    }
+  }
+
+  // Extra bindings: each kind once, with its capability declared, on a Worker unit that exists.
+  const extras = config.extraBindings ?? [];
+  if (new Set(extras.map((extra) => extra.kind)).size !== extras.length) {
+    issues.push({ field: "extraBindings", detail: "each kind may be listed once" });
+  }
+  const workerUnits = (config.units ?? [{ id: DEFAULT_V3_UNIT_ID, kind: "worker" as const }]).filter((unit) => unit.kind === "worker");
+  for (const extra of extras) {
+    if (!caps.includes(extra.kind)) {
+      issues.push({ field: `extraBindings.${extra.kind}`, detail: `extra ${extra.kind} bindings need the "${extra.kind}" capability` });
+    }
+    if (extra.unit !== undefined ? !workerUnits.some((unit) => unit.id === extra.unit) : workerUnits.length !== 1) {
+      issues.push({ field: `extraBindings.${extra.kind}`, detail: extra.unit !== undefined ? `unit "${extra.unit}" is not a Worker unit of this config` : "name the Worker unit with `unit`: this config has no single Worker" });
     }
   }
 

@@ -40,6 +40,11 @@ step that the user cannot get wrong:
 - **Resources named and governed in one place:** R2, D1, KV, Queues and
   Vectorize with a suggested name the user may change, and a rule per resource
   for upgrades: keep it (a database) or let the user swap it (a cache).
+- **Extra bindings, optional:** `extraBindings` lets the user bind more of their
+  own existing R2 buckets, KV namespaces, D1 databases or Vectorize indexes (up
+  to a limit you set). Bound only: never created, renamed or deleted, so other
+  services keep using them; the app finds them by type. An upgrade keeps what
+  is bound.
 - **Domains and services together:** a custom domain per Worker or Pages site,
   their names, and the account's Hyperdrive configuration, all chosen in the
   same form, then planned and applied in one go. Every step is read back from
@@ -89,7 +94,9 @@ step that the user cannot get wrong:
    (what must be answered first, optional settings collapsed): its inputs, the name of every Worker, Pages site and resource (the
    publisher's names are suggestions), and an optional domain per Worker or
    Pages site. On upgrade the resources in use today are kept unless the config
-   lets the user swap them.
+   lets the user swap them. A config may also let the user bind more of their
+   own existing buckets, KV namespaces, D1 databases or Vectorize indexes
+   (`extraBindings`): only bound, never created or renamed.
 5. **Review and confirm.** The plan lists everything that will be created or
    changed and any billing risk. Every step is read back from Cloudflare before
    the next; nothing is rolled back or deleted behind your back.

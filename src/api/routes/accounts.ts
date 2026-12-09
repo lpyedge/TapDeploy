@@ -54,6 +54,8 @@ async function inventoryHandler(c: Context<AppEnv>, env: TapDeployEnv): Promise<
       names[kind] = [...new Set(list.filter((name): name is string => typeof name === "string"))].sort();
     }
     let bindings: Array<{ binding: string; kind: string; name: string }> | undefined;
+    // KV bindings carry only an id: resolve it to the namespace's title when the Worker has any (and the scope allows it)
+    const kvBound = typeof body.worker === "string" && kinds.includes("kv") ? await client.listKvNamespaces().catch(() => []) : [];
     let secrets: string[] | undefined;
     if (typeof body.worker === "string" && body.worker.length > 0) {
       const settings = await client.getWorkerSettings(body.worker);
@@ -66,6 +68,10 @@ async function inventoryHandler(c: Context<AppEnv>, env: TapDeployEnv): Promise<
           const id = typeof binding.id === "string" ? binding.id : typeof binding.database_id === "string" ? binding.database_id : "";
           const database = d1.find((item) => item.id === id);
           return database ? [{ binding: name, kind: "d1", name: database.name }] : [];
+        }
+        if (binding.type === "kv_namespace" && typeof binding.namespace_id === "string") {
+          const namespace = kvBound.find((item) => item.id === binding.namespace_id);
+          return namespace ? [{ binding: name, kind: "kv", name: namespace.title }] : [];
         }
         if (binding.type === "queue" && typeof binding.queue_name === "string") return [{ binding: name, kind: "queue", name: binding.queue_name }];
         if (binding.type === "vectorize" && typeof binding.index_name === "string") return [{ binding: name, kind: "vectorize", name: binding.index_name }];

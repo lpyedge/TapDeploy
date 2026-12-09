@@ -103,6 +103,10 @@ A complete example with a Worker, a Pages site, a resource and typed inputs:
     { "kind": "r2", "name": "notes-cache", "upgradeKeep": false }  // replaceable: upgrade may swap it
   ],
 
+  "extraBindings": [
+    { "kind": "r2", "unit": "api", "max": 4, "label": "Buckets to manage" }  // the user may bind up to 4 of their own buckets
+  ],
+
   "inputs": [
     { "key": "ADMIN_EMAIL", "type": "string", "label": "Admin e-mail",
       "validation": { "pattern": "[^@\\s]+@[^@\\s]+" } },
@@ -118,8 +122,9 @@ A complete example with a Worker, a Pages site, a resource and typed inputs:
 
 The user sees: the Worker name (editable, prefilled), your inputs as typed
 fields that cannot be submitted invalid, the resource names (editable at
-install, prefilled with yours), an optional custom domain per Worker or Pages
-site, and a review of everything before anything is written.
+install, prefilled with yours), the extra resources you allow them to bind, an
+optional custom domain per Worker or Pages site, and a review of everything
+before anything is written.
 
 ### Reading it: defaults first
 
@@ -180,6 +185,39 @@ resources through bindings in your code, never by name. A `kv_namespaces`
 binding in `wrangler.jsonc` names an existing namespace by `id` and is never
 renamed; use a `resources` entry for a KV that TapDeploy creates.
 Hyperdrive is always the user's own pick, and custom domains can always change.
+
+### `extraBindings`
+
+Existing resources of the user's account that **they** may bind to your Worker
+in addition to the ones your release declares: for an app that works on
+whatever buckets or databases the user already has (a file manager over the
+user's R2 buckets, say). Each entry lists a `kind` (`r2`, `kv`, `d1` or
+`vectorize`) and optionally `max` (up to 16, default 8), a `label` for the
+section heading and the `unit` that gets them (needed when the release has
+several Workers). Each kind may be listed once and needs its own capability.
+
+The Configure step then shows a collapsed section "Additional resources
+(optional)" with the account's existing resources of that kind to tick. This
+is not `resources`:
+
+- **Bound only.** TapDeploy never creates, renames or deletes them, and the
+  resources stay free for any other service to use. A resource that is missing
+  blocks the plan before any write.
+- **Optional and any number.** Nothing is asked of a user who adds none, and a
+  release that does not list `extraBindings` is unaffected.
+- **Generated names.** Each gets a binding named `R2_<NAME>`, `KV_<NAME>`,
+  `D1_<NAME>` or `VECTORIZE_<NAME>` from the resource's name (a number is
+  appended on a clash). The same resource always gets the same binding, so your
+  code must not depend on the name: **find them by type**, for example by
+  walking `Object.keys(env)` and keeping the values whose
+  `constructor.name === "R2Bucket"`, and skip the bindings your own release
+  declares (`R2_STORAGE` and the like).
+- **Never the app's own.** A resource your release already binds cannot be
+  added again, so a system bucket is never exposed a second time.
+- **Upgrade.** An upgrade carries over every binding the live Worker has and
+  the release does not declare, so what was added stays bound. The Configure
+  step lists it as bound today; only new picks are sent. To unbind one, remove
+  the binding in the Cloudflare dashboard.
 
 ### `inputs`
 

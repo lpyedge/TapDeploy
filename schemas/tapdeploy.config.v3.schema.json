@@ -198,6 +198,47 @@
         }
       }
     },
+    "extraBindings": {
+      "type": "array",
+      "maxItems": 4,
+      "uniqueItems": true,
+      "description": "Optional extra bindings the user may add at install or upgrade: existing account resources of these kinds, chosen by the user, bound to the app's Worker next to what the release itself declares. Never created, renamed or owned by TapDeploy, so other services keep using them. The binding names are generated (R2_<NAME>, KV_<NAME>, D1_<NAME>, VECTORIZE_<NAME>); the app finds them by type at runtime, not by name. Each kind also needs its capability.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "r2",
+              "kv",
+              "d1",
+              "vectorize"
+            ]
+          },
+          "max": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 16,
+            "description": "The most the user may add of this kind. Default 8."
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Heading of the section in the Configure step."
+          },
+          "unit": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "The Worker unit that gets them. Required when the release has several Workers."
+          }
+        }
+      }
+    },
     "inputs": {
       "type": "array",
       "maxItems": 32,

@@ -15,6 +15,7 @@ import {
 import type { DeploySpec } from "../../core/deploy-spec.js";
 import { snapshotGraphTargets } from "../../core/planning/snapshot.js";
 import { domainEntriesFromChoices } from "../../core/deploy/custom-domains.js";
+import { applyExtraBindings } from "../../core/planning/extra-bindings.js";
 import { applyResourceNames, markChangeableOnUpgrade } from "../../core/planning/resource-names.js";
 import { normalizeV3Inputs, suppliedSecrets } from "../../core/planning/request-inputs.js";
 import { preparedGraphInputs, resourceOnlyDispatchSpecs } from "../../core/planning/unit-specs.js";
@@ -54,6 +55,9 @@ interface DeployPlanBody {
   // Operator-chosen names for the release's resources and Pages projects:
   // `{ "<kind>:<release name>" | "pages:<unitId>": name }` (resource-names.ts).
   names?: unknown;
+  // Extra bindings the operator adds: `[{ kind: "r2" | "kv" | "d1" | "vectorize", name }]` of existing account
+  // resources, as far as the config's `extraBindings` allows (extra-bindings.ts). The complete list on every plan.
+  extraBindings?: unknown;
   // Names of declared secrets the operator gives a value they would not get by
   // default (an optional one filled in, an existing one replaced); the values
   // are supplied with the deploy steps, never at plan time.
@@ -187,6 +191,8 @@ function buildSpecs({ body, publicOrigin }: PlanRequest, { config, release }: Op
   if (!prepared.ok) throw new PlanRefusal(409, { error: "INVALID_RELEASE_PROOF", detail: prepared.detail });
   const specs = prepared.specs;
   markChangeableOnUpgrade(specs, release.units, { units: plannedUnits(config) });
+  const extra = applyExtraBindings(specs, config, body.extraBindings);
+  if (!extra.ok) throw new PlanRefusal(400, { error: "INVALID_EXTRA_BINDING", detail: extra.detail });
   // Operator-chosen custom domains join the unit's sealed domain entries.
   const selfHostname = URL.canParse(publicOrigin) ? new URL(publicOrigin).hostname : undefined;
   const chosen = domainEntriesFromChoices(body.domains, Object.fromEntries(Object.entries(specs).map(([unitId, spec]) => [unitId, spec.targetKind])), selfHostname);

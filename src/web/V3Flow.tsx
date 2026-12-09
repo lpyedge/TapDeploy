@@ -34,11 +34,13 @@ import { V3DeployPanel } from "./V3DeployPanel.js";
 import { V3ConfigurePanel } from "./V3ConfigurePanel.js";
 import { V3DomainsPanel } from "./V3DomainsPanel.js";
 import { V3HyperdrivePanel } from "./V3HyperdrivePanel.js";
+import { V3ExtraBindingsPanel } from "./V3ExtraBindingsPanel.js";
 import { V3NamesPanel } from "./V3NamesPanel.js";
-import { declaredConfigInputs, declaredSecrets, inputError } from "./config-inputs.js";
+import { declaredConfigInputs, declaredExtraBindings, declaredSecrets, inputError } from "./config-inputs.js";
 import { allowsLocalZip, appDisplayName, defaultSourceUrl } from "./config-text.js";
 import { buildPlanRequest, httpUnitsFor, hyperdriveReady, hyperdriveUnitsFor, planInputs } from "./configure-model.js";
 import { draftErrors } from "./domain-choices.js";
+import { extraBindingRows } from "./extra-binding-choices.js";
 import { nameRows } from "./name-choices.js";
 import { secretNeedsFor, secretRows, secretsReady, suppliedSecretNames, unmetSecretNeeds } from "./secret-choices.js";
 import { phaseLabel } from "./step-labels.js";
@@ -285,7 +287,8 @@ export function V3Flow(props: V3FlowProps) {
   const domainFacts = useLoaded(canFetch && hasUnit(["worker", "pages"]) ? accountId : null, () => getDomains(csrf, accountId, { pagesProjects: snap.releaseUnits.filter((unit) => unit.kind === "pages").map((unit) => unit.name) }));
   const upgradeTargets = useLoaded(canFetch && workerUnits.length === 1 ? accountId : null, async () => (await getTargets(csrf, accountId)).workers.map((worker) => ({ name: worker.name })));
   const inventoryWorker = form.mode === "upgrade" && renameAllowed ? workerName : "";
-  const inventoryKinds = [...new Set(releaseResources.map((item) => item.kind))];
+  const extraDeclared = declaredExtraBindings(configText);
+  const inventoryKinds = [...new Set([...releaseResources.map((item) => item.kind), ...extraDeclared.map((extra) => extra.kind)])];
   // An upgrade also reads the target's secret names, so Configure knows which secrets it can keep.
   const wantsTargetSecrets = inventoryWorker !== "" && declaredSecrets(configText).some((def) => !def.generate);
   const inventory = useLoaded(canFetch && (inventoryKinds.length > 0 || wantsTargetSecrets) ? `${accountId}|${inventoryWorker}|${inventoryKinds.join(",")}` : null, () => getInventory(csrf, accountId, inventoryKinds, inventoryWorker || undefined));
@@ -295,6 +298,7 @@ export function V3Flow(props: V3FlowProps) {
   const workerNameDef = declaredInputs.find((def) => def.key === "workerName");
   const shownInputs = declaredInputs.filter((def) => def.key !== "workerName" && inputAskedIn(def, form.mode));
   const names = nameRows(releaseResources, form.mode, inventory.data, form.nameValues);
+  const extraRows = extraBindingRows(extraDeclared, releaseResources, form.mode, inventory.data, form.extraValues);
   const httpUnits = httpUnitsFor(snap.releaseUnits, renameAllowed, workerName, names);
   const hyperdriveUnits = hyperdriveUnitsFor(snap.releaseUnits, renameAllowed, workerName);
   const domainErrors = draftErrors(httpUnits, form.domainDrafts, domainFacts.data, recordsByZone, window.location.hostname);
@@ -307,7 +311,7 @@ export function V3Flow(props: V3FlowProps) {
   const replacedSecrets = form.replacedSecrets.filter((key) => secrets.some((row) => row.kind === "kept" && row.def.key === key));
   const inputsReady = (!renameAllowed || checkWorkerName(workerNameDef, workerName) === null)
     && shownInputs.every((def) => inputError(def, form.mode, form.inputValues[def.key] ?? "") === null) && secretsReady(secrets, replacedSecrets, form.secretValues);
-  const configureReady = !busy && !inventory.loading && !upgradeTargets.loading && inputsReady && names.every((row) => !row.error) && Object.keys(domainErrors).length === 0
+  const configureReady = !busy && !inventory.loading && !upgradeTargets.loading && inputsReady && names.every((row) => !row.error) && extraRows.every((row) => row.missing.length === 0) && Object.keys(domainErrors).length === 0
     && hyperdriveReady(hyperdriveUnits, form.hyperdriveChoices) && machine.can("PLAN_READY") && !nameTaken;
 
   const plan = async (proof: unknown, inputs: Record<string, string | number | boolean>, confirmations: PlanConfirmations) => {
@@ -327,6 +331,7 @@ export function V3Flow(props: V3FlowProps) {
         hyperdriveUnits,
         hyperdriveChoices: form.hyperdriveChoices,
         names,
+        extraBindings: extraRows,
         suppliedSecrets: suppliedSecretNames(secrets, replacedSecrets, form.secretValues),
         paidRiskConfirmed: confirmations.paidRisk,
         takeoverConfirmed: confirmations.takeover,
@@ -501,10 +506,11 @@ export function V3Flow(props: V3FlowProps) {
               onChoice={form.setHyperdriveChoice}
             />
           }
-          hasOptional={names.length > 0 || httpUnits.length > 0}
+          hasOptional={names.length > 0 || extraRows.length > 0 || httpUnits.length > 0}
           optional={
             <>
               <V3NamesPanel rows={names} mode={form.mode} loading={inventory.loading} error={inventory.error} onName={form.setName} />
+              <V3ExtraBindingsPanel rows={extraRows} mode={form.mode} loading={inventory.loading} error={inventory.error} onChange={form.setExtra} />
               <V3DomainsPanel
                 units={httpUnits}
                 mode={form.mode}

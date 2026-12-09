@@ -25,7 +25,7 @@ the Deploy page; there is no separate Connect, progress or done page).
 |---|---|
 | Config | One textarea (URL or JSON) and one button; `.json` can be dropped; `?config=` pre-fills and auto-submits once, taking priority over a previously stored config. Loading a config goes straight to Cloudflare consent (or straight into the flow when the session already covers that exact config); there is no Connect screen, and an expired session re-authorizes the same config directly. |
 | Release | One page: the download link and a ZIP-from-this-computer drop zone (omitted when the config sets `allowLocalZip: false`). A chosen file wins and the link rests until it is removed; one Verify button. Prebuilt ZIPs only, at most 8 MiB (`RELEASE_MAX_BYTES`, one number for a chosen file, a direct download, the installer relay and the server check). The browser checks the ZIP first in a Worker (stage text, Cancel that terminates the Worker or aborts the call); the server then verifies the same bytes, and only that check issues the proof (section 3a). |
-| Configure | Inline `New | Upgrade`. New: editable Worker name (pre-filled from the sealed release); a name that already exists is flagged with a switch to Upgrade. Upgrade: read-only dropdown of the account's Workers, manual entry if listing fails. Switching mode keeps the typed name. The server enforces the choice at plan time: New never updates a live Worker and Upgrade never creates one (`TARGET_MODE_CONFLICT`, zero writes). What must be answered (Worker name, required inputs, secret values, Hyperdrive) is always shown; everything optional (optional inputs and secret changes, resource names, custom domains) is a collapsed section that shows its current state and opens on demand, or stays open while it holds an error. Per Worker/Pages unit, an optional custom domain from the account's zones (`<sub>.<zone>`); replacing what serves a hostname today needs explicit consent; on Upgrade the bound hostnames are listed and one choice applies to them: keep (default), use another instead, or remove (unbinding needs consent). A release with Hyperdrive bindings requires picking one of the account's Hyperdrive configurations per binding. |
+| Configure | Inline `New | Upgrade`. New: editable Worker name (pre-filled from the sealed release); a name that already exists is flagged with a switch to Upgrade. Upgrade: read-only dropdown of the account's Workers, manual entry if listing fails. Switching mode keeps the typed name. The server enforces the choice at plan time: New never updates a live Worker and Upgrade never creates one (`TARGET_MODE_CONFLICT`, zero writes). What must be answered (Worker name, required inputs, secret values, Hyperdrive) is always shown; everything optional (optional inputs and secret changes, resource names, extra bindings, custom domains) is a collapsed section that shows its current state and opens on demand, or stays open while it holds an error. Per Worker/Pages unit, an optional custom domain from the account's zones (`<sub>.<zone>`); replacing what serves a hostname today needs explicit consent; on Upgrade the bound hostnames are listed and one choice applies to them: keep (default), use another instead, or remove (unbinding needs consent). A release with Hyperdrive bindings requires picking one of the account's Hyperdrive configurations per binding. Extra bindings (config `extraBindings`): a collapsed section of the account's existing `r2`/`kv`/`d1`/`vectorize` resources to tick; upgrade lists what the Worker is bound to today as bound and sends only new picks (section 6). |
 | Deploy | Review (effective names, create/update/preserve, cost, takeover, secrets) → confirm → inline progress → result card. The review takes no input values: a secret the plan needs that Configure did not collect is listed with a way back to Configure, and Confirm stays disabled. |
 
 Takeover: an upgrade target whose active version carries no installer marker
@@ -286,6 +286,16 @@ never created; Vectorize binds by index name and is created only by a
 resources unit declaring `dimensions` + `metric`; `ai` and `browser` are
 binding-only. A resource another unit of the same release creates is planned
 as a `skip` in the binding unit, which waits for the creator's receipt.
+Extra bindings (config `extraBindings`, `src/core/planning/extra-bindings.ts`):
+existing `r2`/`kv`/`d1`/`vectorize` resources the operator picks, added to the
+sealed specs after they are built (like `markChangeableOnUpgrade`), in both the
+`cloudflare` view (plan, resolved against the account) and the `wrangler` view
+(the version). Always `createIfMissing: false`, so a missing one blocks the plan
+and nothing is ever created, renamed or deleted; a resource the release already
+binds is refused; the plan request carries the new picks only (`extraBindings`),
+the capability must be declared, and the generated binding names are stable per
+resource. They need no upgrade rule of their own: the carry-over above keeps
+what the Worker has, and unbinding is done in the dashboard.
 
 ## 7. What counts as green
 

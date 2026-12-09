@@ -49,3 +49,24 @@ export function inputError(def: DeclaredInput, mode: InputMode, value: string): 
   if (def.key === "workerName" && !/^[a-z0-9-]{1,63}$/.test(value)) return "lowercase letters, digits and dashes, max 63";
   return null;
 }
+
+/** A kind of existing resource the app lets the operator bind in addition to its own (config `extraBindings`). */
+export interface DeclaredExtraBinding {
+  kind: "r2" | "kv" | "d1" | "vectorize";
+  max: number;
+  label: string | null;
+}
+
+/** The config's `extraBindings` (the config text was already validated by the server). */
+export function declaredExtraBindings(configText: string): DeclaredExtraBinding[] {
+  try {
+    const parsed = JSON.parse(configText) as { extraBindings?: Array<Record<string, unknown>> };
+    return (Array.isArray(parsed.extraBindings) ? parsed.extraBindings : []).flatMap((raw) => {
+      const kind = raw?.kind;
+      if (kind !== "r2" && kind !== "kv" && kind !== "d1" && kind !== "vectorize") return [];
+      return [{ kind, max: typeof raw.max === "number" ? raw.max : 8, label: typeof raw.label === "string" ? raw.label : null }];
+    });
+  } catch {
+    return [];
+  }
+}

@@ -56,6 +56,12 @@ describe("buildPlanRequest", () => {
     expect(buildPlanRequest(base)).toEqual({ accountId: "acct", releaseProof: "proof", config: { text: "{}" }, mode: "install", paidRiskConfirmed: false });
   });
 
+  it("adds the extra bindings the operator ticked, as the complete list", () => {
+    const row = { kind: "r2" as const, label: "Buckets", max: 8, options: ["photos"], bound: [], selected: ["photos"], missing: [] };
+    expect(buildPlanRequest({ ...base, extraBindings: [row] }).extraBindings).toEqual([{ kind: "r2", name: "photos" }]);
+    expect(buildPlanRequest({ ...base, extraBindings: [{ ...row, selected: [] }] })).not.toHaveProperty("extraBindings");
+  });
+
   it("adds inputs, Hyperdrive picks, renamed resources and the names (never values) of the supplied secrets", () => {
     const request = buildPlanRequest({
       ...base,
