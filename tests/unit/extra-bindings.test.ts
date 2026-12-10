@@ -3,83 +3,63 @@ import { applyExtraBindings, parseExtraBindings } from "../../src/core/planning/
 import type { DeploySpec } from "../../src/core/deploy-spec.js";
 import { assertConfigV3Safe, validateConfigV3Entry, type ConfigV3 } from "../../src/manifest/config-v3.js";
 
-const config = {
-  schemaVersion: 3, app: { id: "a/b", name: "B" }, source: { allowLocalZip: true },
-  capabilities: ["workers", "r2", "kv", "d1"],
-  inputs: [{ key: "SECRET_ONE", type: "secret", label: "S" }],
-  extraBindings: [{ kind: "r2", max: 2 }, { kind: "kv" }],
-} as ConfigV3;
-
+const config = { schemaVersion: 3, app: { id: "a/b", name: "B" }, source: { allowLocalZip: true }, capabilities: ["workers", "r2", "kv", "vectorize"], extraBindings: [{ kind: "r2" }, { kind: "kv" }, { kind: "vectorize" }] } as ConfigV3;
 const spec = (): DeploySpec => ({
   schemaVersion: 1, project: { id: "a/b", version: "v" }, assets: [], inputs: {}, targetKind: "workers",
-  cloudflare: {
-    workerName: "w", r2: [{ binding: "R2_STORAGE", bucketName: "system", createIfMissing: true }], d1: [], kv: [], queues: [],
-    hyperdrive: [], vectorize: [], secretsStore: [], runtimeBindings: [], cron: [], secrets: { SECRET_ONE: "prompt-on-install" },
-  },
-  wrangler: { r2_buckets: [], vars: { MODE: "x" } },
+  cloudflare: { workerName: "w", r2: [{ binding: "R2_STORAGE", bucketName: "system", createIfMissing: true }], d1: [], kv: [], queues: [], hyperdrive: [], vectorize: [], secretsStore: [], runtimeBindings: [], cron: [], secrets: {} },
+  wrangler: { r2_buckets: [], vars: {} },
 } as unknown as DeploySpec);
 
-describe("parseExtraBindings", () => {
-  it("accepts nothing, or a list within what the config allows", () => {
-    expect(parseExtraBindings(config, undefined)).toEqual({ ok: true, value: [] });
-    expect(parseExtraBindings(config, [{ kind: "r2", name: "photos" }, { kind: "kv", name: "My Cache" }])).toMatchObject({ ok: true });
+describe("extra resource choices", () => {
+  it("requires an explicit mode and refuses duplicates or undeclared kinds", () => {
+    expect(parseExtraBindings(config, [{ kind: "r2", name: "x" }])).toMatchObject({ ok: false });
+    expect(parseExtraBindings(config, [{ kind: "d1", name: "x", mode: "create" }])).toMatchObject({ ok: false });
+    expect(parseExtraBindings(config, [{ kind: "r2", name: "x", mode: "create" }, { kind: "r2", name: "x", mode: "existing" }])).toMatchObject({ ok: false });
   });
-  it("refuses a kind the app does not allow, too many, duplicates and bad names", () => {
-    expect(parseExtraBindings(config, [{ kind: "d1", name: "db" }])).toMatchObject({ ok: false });
-    expect(parseExtraBindings(config, [{ kind: "r2", name: "a" }, { kind: "r2", name: "b" }, { kind: "r2", name: "c" }])).toMatchObject({ ok: false, detail: expect.stringContaining("at most 2") });
-    expect(parseExtraBindings(config, [{ kind: "r2", name: "a" }, { kind: "r2", name: "a" }])).toMatchObject({ ok: false });
-    expect(parseExtraBindings(config, [{ kind: "r2", name: "" }])).toMatchObject({ ok: false });
-    expect(parseExtraBindings(config, "r2")).toMatchObject({ ok: false });
-    expect(parseExtraBindings({ ...config, extraBindings: undefined }, [{ kind: "r2", name: "a" }])).toMatchObject({ ok: false });
+  it("does not impose a configured quantity limit", () => {
+    expect(parseExtraBindings(config, Array.from({ length: 20 }, (_, i) => ({ kind: "r2", name: `bucket-${i}`, mode: "existing" })))).toMatchObject({ ok: true });
   });
-});
-
-describe("applyExtraBindings", () => {
-  it("binds existing resources under generated names and never asks to create them", () => {
+  it("requires a complete Vectorize schema only when creating", () => {
+    expect(parseExtraBindings(config, [{ kind: "vectorize", name: "idx", mode: "create" }])).toMatchObject({ ok: false });
+    expect(parseExtraBindings(config, [{ kind: "vectorize", name: "idx", mode: "create", dimensions: 768, metric: "cosine" }])).toMatchObject({ ok: true });
+    expect(parseExtraBindings(config, [{ kind: "vectorize", name: "idx", mode: "existing", dimensions: 768 }])).toMatchObject({ ok: false });
+  });
+  it("projects existing and new choices into both sealed spec views", () => {
     const specs = { main: spec() };
-    const result = applyExtraBindings(specs, config, [{ kind: "r2", name: "my-photos" }, { kind: "kv", name: "My Cache" }]);
-    expect(result).toEqual({ ok: true, value: [
-      { kind: "kv", name: "My Cache", unitId: "main", binding: "KV_MY_CACHE" },
-      { kind: "r2", name: "my-photos", unitId: "main", binding: "R2_MY_PHOTOS" },
-    ] });
-    expect(specs.main.cloudflare.r2.at(-1)).toEqual({ binding: "R2_MY_PHOTOS", bucketName: "my-photos", createIfMissing: false });
-    expect(specs.main.cloudflare.kv[0]).toEqual({ binding: "KV_MY_CACHE", namespaceName: "My Cache", createIfMissing: false });
-    expect(specs.main.cloudflare.r2[0]!.createIfMissing).toBe(true);
+    expect(applyExtraBindings(specs, config, [{ kind: "r2", name: "photos", mode: "create" }, { kind: "kv", name: "cache", mode: "existing" }])).toMatchObject({ ok: true });
+    expect(specs.main.cloudflare.r2.at(-1)).toEqual({ binding: "R2_PHOTOS", bucketName: "photos", createIfMissing: true });
+    expect(specs.main.cloudflare.kv[0]).toEqual({ binding: "KV_CACHE", namespaceName: "cache", createIfMissing: false });
+    expect(specs.main.wrangler.r2_buckets).toContainEqual({ binding: "R2_PHOTOS", bucket_name: "photos" });
   });
-  it("gives the same name to the same resource on every plan, and avoids names already in use", () => {
+  it("refuses binding the release's own resource twice", () => {
+    expect(applyExtraBindings({ main: spec() }, config, [{ kind: "r2", name: "system", mode: "existing" }])).toMatchObject({ ok: false });
+  });
+  it("uses stable names and avoids existing binding names", () => {
     const taken = () => {
       const value = spec();
       value.cloudflare.r2.push({ binding: "R2_PHOTOS", bucketName: "other", createIfMissing: false });
       return value;
     };
-    expect(applyExtraBindings({ main: taken() }, config, [{ kind: "r2", name: "photos" }])).toMatchObject({ ok: true, value: [{ binding: "R2_PHOTOS_2" }] });
-    expect(applyExtraBindings({ main: taken() }, config, [{ kind: "r2", name: "photos" }])).toMatchObject({ ok: true, value: [{ binding: "R2_PHOTOS_2" }] });
-    expect(applyExtraBindings({ main: spec() }, config, [{ kind: "r2", name: "photos" }])).toMatchObject({ ok: true, value: [{ binding: "R2_PHOTOS" }] });
+    const choice = [{ kind: "r2", name: "photos", mode: "existing" }];
+    expect(applyExtraBindings({ main: taken() }, config, choice)).toMatchObject({ ok: true, value: [{ binding: "R2_PHOTOS_2" }] });
+    expect(applyExtraBindings({ main: taken() }, config, choice)).toMatchObject({ ok: true, value: [{ binding: "R2_PHOTOS_2" }] });
+    expect(applyExtraBindings({ main: spec() }, config, choice)).toMatchObject({ ok: true, value: [{ binding: "R2_PHOTOS" }] });
   });
-  it("refuses the app's own resource, so the system bucket cannot be bound a second time", () => {
-    expect(applyExtraBindings({ main: spec() }, config, [{ kind: "r2", name: "system" }])).toMatchObject({ ok: false, detail: expect.stringContaining("already used") });
+  it("requires a Worker and resolves an explicitly named target", () => {
+    const choice = [{ kind: "r2", name: "photos", mode: "existing" }];
+    expect(applyExtraBindings({ site: { ...spec(), targetKind: "pages" } }, config, choice)).toMatchObject({ ok: false });
+    expect(applyExtraBindings({ a: spec(), b: spec() }, config, choice)).toMatchObject({ ok: false });
+    expect(applyExtraBindings({ a: spec(), b: spec() }, { ...config, extraBindings: [{ kind: "r2", unit: "b" }] }, choice)).toMatchObject({ ok: true, value: [{ unitId: "b" }] });
   });
-  it("needs a Worker to bind to", () => {
-    const pages = { ...spec(), targetKind: "pages" } as DeploySpec;
-    expect(applyExtraBindings({ site: pages }, config, [{ kind: "r2", name: "a" }])).toMatchObject({ ok: false });
-    expect(applyExtraBindings({ a: spec(), b: spec() }, config, [{ kind: "r2", name: "a" }])).toMatchObject({ ok: false });
-    expect(applyExtraBindings({ a: spec(), b: spec() }, { ...config, extraBindings: [{ kind: "r2", unit: "b" }] } as ConfigV3, [{ kind: "r2", name: "x" }])).toMatchObject({ ok: true, value: [{ unitId: "b" }] });
+  it("requires declared capabilities and valid unit ownership", () => {
+    const base = { ...config, capabilities: ["workers"] } as ConfigV3;
+    expect(assertConfigV3Safe(base).map((issue) => issue.field)).toContain("extraBindings.r2");
+    const two = { ...config, units: [{ id: "a", kind: "worker", wrangler: "a/w.jsonc" }, { id: "b", kind: "worker", wrangler: "b/w.jsonc" }] } as ConfigV3;
+    expect(assertConfigV3Safe({ ...two, extraBindings: [{ kind: "r2" }] }).length).toBeGreaterThan(0);
+    expect(assertConfigV3Safe({ ...two, extraBindings: [{ kind: "r2", unit: "b" }] })).toEqual([]);
+    expect(assertConfigV3Safe({ ...two, extraBindings: [{ kind: "r2", unit: "zzz" }] }).length).toBeGreaterThan(0);
   });
-});
-
-describe("extraBindings in the config", () => {
-  const base = { schemaVersion: 3, app: { id: "a/b", name: "B" }, source: { allowLocalZip: true }, capabilities: ["workers", "r2"] };
-  it("validates against the schema and needs the kind's capability", () => {
-    expect(validateConfigV3Entry({ ...base, extraBindings: [{ kind: "r2", max: 4, label: "Buckets" }] }).errors).toEqual([]);
-    expect(validateConfigV3Entry({ ...base, extraBindings: [{ kind: "queue" }] }).errors).not.toEqual([]);
-    expect(validateConfigV3Entry({ ...base, extraBindings: [{ kind: "r2", max: 99 }] }).errors).not.toEqual([]);
-    expect(assertConfigV3Safe({ ...base, extraBindings: [{ kind: "kv" }] } as unknown as ConfigV3).map((i) => i.field)).toContain("extraBindings.kv");
-    expect(assertConfigV3Safe({ ...base, extraBindings: [{ kind: "r2" }] } as unknown as ConfigV3)).toEqual([]);
-  });
-  it("needs a named unit when there are several Workers, and a Worker unit that exists", () => {
-    const two = { ...base, units: [{ id: "a", kind: "worker", wrangler: "a/w.jsonc" }, { id: "b", kind: "worker", wrangler: "b/w.jsonc" }] };
-    expect(assertConfigV3Safe({ ...two, extraBindings: [{ kind: "r2" }] } as unknown as ConfigV3).length).toBeGreaterThan(0);
-    expect(assertConfigV3Safe({ ...two, extraBindings: [{ kind: "r2", unit: "b" }] } as unknown as ConfigV3)).toEqual([]);
-    expect(assertConfigV3Safe({ ...two, extraBindings: [{ kind: "r2", unit: "zzz" }] } as unknown as ConfigV3).length).toBeGreaterThan(0);
+  it("rejects the obsolete max configuration", () => {
+    expect(validateConfigV3Entry({ ...config, extraBindings: [{ kind: "r2", max: 2 }] }).errors).not.toEqual([]);
   });
 });

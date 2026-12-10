@@ -1,24 +1,20 @@
-// Extra bindings: existing account resources the operator adds to the app's Worker next to what the release
-// declares (config `extraBindings` says which kinds and how many).
-//
-// They are bindings only. TapDeploy never creates, renames or owns these resources, so every other service
-// keeps using them: a missing one blocks the plan (`createIfMissing: false`). The binding names are generated
-// (`R2_<NAME>`, `KV_<NAME>`, `D1_<NAME>`, `VECTORIZE_<NAME>`) and stable for a given resource, because an
-// upgrade sends the same list again. The app finds them by type, not by name.
-// Applied to the sealed specs after they are built, like markChangeableOnUpgrade, so nothing in the
-// release, its digest or the resource-creating steps changes.
+// Operator-selected additional bindings. Existing choices are only bound;
+// new choices are planned and created before the Worker version is uploaded.
+// Both views join the sealed spec and generated binding names remain stable.
 
 import type { ConfigV3 } from "../../manifest/config-v3.js";
 import type { DeploySpec } from "../deploy-spec.js";
 
-export type ExtraKind = "r2" | "kv" | "d1" | "vectorize";
+export type ExtraKind = "r2" | "kv" | "d1" | "queue" | "vectorize";
 export interface ExtraBindingChoice {
   kind: ExtraKind;
   name: string;
+  mode: "existing" | "create";
+  dimensions?: number;
+  metric?: "cosine" | "euclidean" | "dot-product";
 }
 
-const DEFAULT_MAX = 8;
-const PREFIX: Record<ExtraKind, string> = { r2: "R2", kv: "KV", d1: "D1", vectorize: "VECTORIZE" };
+const PREFIX: Record<ExtraKind, string> = { r2: "R2", kv: "KV", d1: "D1", queue: "QUEUE", vectorize: "VECTORIZE" };
 const MAX_BINDING_LENGTH = 64;
 
 type Checked<T> = { ok: true; value: T } | { ok: false; detail: string };
@@ -52,6 +48,7 @@ function releaseNames(spec: DeploySpec): Record<ExtraKind, Set<string>> {
     r2: new Set(cf.r2.map((entry) => entry.bucketName)),
     d1: new Set(cf.d1.map((entry) => entry.databaseName)),
     kv: new Set(cf.kv.map((entry) => entry.namespaceName)),
+    queue: new Set(cf.queues.map((entry) => entry.queueName)),
     vectorize: new Set(cf.vectorize.map((entry) => entry.indexName)),
   };
 }
@@ -64,20 +61,20 @@ export function parseExtraBindings(config: ConfigV3, raw: unknown): Checked<Extr
   const chosen: ExtraBindingChoice[] = [];
   const seen = new Set<string>();
   for (const item of raw) {
-    const entry = item as { kind?: unknown; name?: unknown } | null;
+    const entry = item as { kind?: unknown; name?: unknown; mode?: unknown; dimensions?: unknown; metric?: unknown } | null;
     if (!entry || typeof entry !== "object" || typeof entry.kind !== "string" || typeof entry.name !== "string") return { ok: false, detail: "each extra binding needs a kind and a name" };
     const extra = allowed.get(entry.kind as ExtraKind);
     if (!extra) return { ok: false, detail: `this app does not allow extra ${entry.kind} bindings` };
     // eslint-disable-next-line no-control-regex
     if (entry.name.length === 0 || entry.name.length > 255 || /[\u0000-\u001f]/.test(entry.name)) return { ok: false, detail: `${entry.kind}: "${entry.name.slice(0, 40)}" is not a valid resource name` };
+    if (entry.mode !== "existing" && entry.mode !== "create") return { ok: false, detail: "choose an existing resource or create a new one" };
+    if (entry.mode === "create" && !/^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])$/.test(entry.name)) return { ok: false, detail: `${entry.kind}: new resource names must be 3–63 lowercase letters, digits or dashes, starting and ending with a letter or digit` };
+    if (entry.kind === "vectorize" && entry.mode === "create" && (!Number.isInteger(entry.dimensions) || (entry.dimensions as number) < 1 || (entry.dimensions as number) > 1536 || !["cosine", "euclidean", "dot-product"].includes(String(entry.metric)))) return { ok: false, detail: "a new Vectorize index requires dimensions (1–1536) and a metric" };
+    if ((entry.kind !== "vectorize" || entry.mode !== "create") && (entry.dimensions !== undefined || entry.metric !== undefined)) return { ok: false, detail: "Vectorize configuration is only allowed for a new index" };
     const key = `${entry.kind}:${entry.name}`;
     if (seen.has(key)) return { ok: false, detail: `${entry.kind} "${entry.name}" is listed twice` };
     seen.add(key);
-    chosen.push({ kind: entry.kind as ExtraKind, name: entry.name });
-  }
-  for (const [kind, extra] of allowed) {
-    const count = chosen.filter((choice) => choice.kind === kind).length;
-    if (count > (extra.max ?? DEFAULT_MAX)) return { ok: false, detail: `at most ${extra.max ?? DEFAULT_MAX} extra ${kind} bindings are allowed` };
+    chosen.push({ kind: entry.kind as ExtraKind, name: entry.name, mode: entry.mode, ...(entry.kind === "vectorize" && entry.mode === "create" ? { dimensions: entry.dimensions as number, metric: entry.metric as "cosine" | "euclidean" | "dot-product" } : {}) });
   }
   return { ok: true, value: chosen };
 }
@@ -109,16 +106,19 @@ export function applyExtraBindings(
     const cf = spec.cloudflare;
     const wr = spec.wrangler;
     if (choice.kind === "r2") {
-      cf.r2.push({ binding, bucketName: choice.name, createIfMissing: false });
+      cf.r2.push({ binding, bucketName: choice.name, createIfMissing: choice.mode === "create" });
       wr.r2_buckets.push({ binding, bucket_name: choice.name });
     } else if (choice.kind === "d1") {
-      cf.d1.push({ binding, databaseName: choice.name, createIfMissing: false });
+      cf.d1.push({ binding, databaseName: choice.name, createIfMissing: choice.mode === "create" });
       (wr.d1_databases ??= []).push({ binding, database_name: choice.name });
     } else if (choice.kind === "kv") {
-      cf.kv.push({ binding, namespaceName: choice.name, createIfMissing: false });
+      cf.kv.push({ binding, namespaceName: choice.name, createIfMissing: choice.mode === "create" });
       (wr.kv_namespaces ??= []).push({ binding, id: "" });
+    } else if (choice.kind === "queue") {
+      cf.queues.push({ binding, queueName: choice.name, role: "producer", createIfMissing: choice.mode === "create" });
+      (wr.queues ??= []).push({ binding, queue_name: choice.name, role: "producer" });
     } else {
-      cf.vectorize.push({ binding, indexName: choice.name, createIfMissing: false });
+      cf.vectorize.push({ binding, indexName: choice.name, createIfMissing: choice.mode === "create", ...(choice.mode === "create" ? { config: { dimensions: choice.dimensions!, metric: choice.metric! } } : {}) });
       (wr.vectorize ??= []).push({ binding, index_name: choice.name });
     }
     applied.push({ ...choice, unitId, binding });

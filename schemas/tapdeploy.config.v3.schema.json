@@ -200,9 +200,9 @@
     },
     "extraBindings": {
       "type": "array",
-      "maxItems": 4,
+      "maxItems": 5,
       "uniqueItems": true,
-      "description": "Optional extra bindings the user may add at install or upgrade: existing account resources of these kinds, chosen by the user, bound to the app's Worker next to what the release itself declares. Never created, renamed or owned by TapDeploy, so other services keep using them. The binding names are generated (R2_<NAME>, KV_<NAME>, D1_<NAME>, VECTORIZE_<NAME>); the app finds them by type at runtime, not by name. Each kind also needs its capability.",
+      "description": "Optional extra resources the user may bind to the app's Worker: select an existing resource or create a new one. Existing resources are not modified. Each kind also needs its capability.",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -215,14 +215,9 @@
               "r2",
               "kv",
               "d1",
+              "queue",
               "vectorize"
             ]
-          },
-          "max": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 16,
-            "description": "The most the user may add of this kind. Default 8."
           },
           "label": {
             "type": "string",

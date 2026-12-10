@@ -57,8 +57,8 @@ describe("buildPlanRequest", () => {
   });
 
   it("adds the extra bindings the operator ticked, as the complete list", () => {
-    const row = { kind: "r2" as const, label: "Buckets", max: 8, options: ["photos"], bound: [], selected: ["photos"], missing: [] };
-    expect(buildPlanRequest({ ...base, extraBindings: [row] }).extraBindings).toEqual([{ kind: "r2", name: "photos" }]);
+    const row = { kind: "r2" as const, label: "Buckets", options: ["photos"], bound: [], selected: [{ name: "photos", mode: "existing" as const, dimensions: "", metric: "cosine" as const }], missing: [] };
+    expect(buildPlanRequest({ ...base, extraBindings: [row] }).extraBindings).toEqual([{ kind: "r2", name: "photos", mode: "existing" }]);
     expect(buildPlanRequest({ ...base, extraBindings: [{ ...row, selected: [] }] })).not.toHaveProperty("extraBindings");
   });
 

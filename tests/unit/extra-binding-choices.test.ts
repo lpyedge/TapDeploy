@@ -3,7 +3,7 @@ import { extraBindingRows, requestExtraBindings } from "../../src/web/extra-bind
 import { declaredExtraBindings } from "../../src/web/config-inputs.js";
 import type { InventoryEnvelope, ReleaseResourceName } from "../../src/web/api.js";
 
-const declared = declaredExtraBindings(JSON.stringify({ extraBindings: [{ kind: "r2", max: 2, label: "File buckets" }, { kind: "kv" }, { kind: "queue" }] }));
+const declared = declaredExtraBindings(JSON.stringify({ extraBindings: [{ kind: "r2", label: "File buckets" }, { kind: "kv" }, { kind: "queue" }] }));
 const release: ReleaseResourceName[] = [{ key: "r2:system", kind: "r2", name: "system", bindings: [{ unitId: "main", binding: "R2_STORAGE" }] }];
 const inventory: InventoryEnvelope = {
   accountId: "a",
@@ -17,14 +17,14 @@ const inventory: InventoryEnvelope = {
 
 describe("declaredExtraBindings", () => {
   it("reads the allowed kinds with their limit and label, and ignores kinds it cannot bind", () => {
-    expect(declared).toEqual([{ kind: "r2", max: 2, label: "File buckets" }, { kind: "kv", max: 8, label: null }]);
+    expect(declared).toEqual([{ kind: "r2", label: "File buckets" }, { kind: "kv", label: null }, { kind: "queue", label: null }]);
   });
 });
 
 describe("extraBindingRows", () => {
   it("never offers what the app itself uses, and starts empty on install", () => {
     const [r2, kv] = extraBindingRows(declared, release, "install", inventory, {});
-    expect(r2).toMatchObject({ label: "File buckets", max: 2, options: ["photos", "videos"], bound: [], selected: [], missing: [] });
+    expect(r2).toMatchObject({ label: "File buckets", options: ["photos", "videos"], bound: [], selected: [], missing: [] });
     expect(kv).toMatchObject({ label: "KV namespaces", options: ["cache"], selected: [] });
     expect(requestExtraBindings([r2!, kv!])).toBeUndefined();
   });
@@ -35,9 +35,9 @@ describe("extraBindingRows", () => {
     expect(requestExtraBindings([r2!, kv!])).toBeUndefined();
   });
   it("sends only the new picks, and flags a pick that is no longer in the account", () => {
-    const [r2] = extraBindingRows(declared, release, "upgrade", inventory, { r2: ["videos", "deleted"] });
-    expect(r2!.selected).toEqual(["deleted", "videos"]);
-    expect(r2!.missing).toEqual(["deleted"]);
-    expect(requestExtraBindings([r2!])).toEqual([{ kind: "r2", name: "deleted" }, { kind: "r2", name: "videos" }]);
+    const draft = (name: string) => ({ name, mode: "existing" as const, dimensions: "", metric: "cosine" as const });
+    const [r2] = extraBindingRows(declared, release, "upgrade", inventory, { r2: [draft("videos"), draft("deleted")] });
+    expect(r2!.missing).toEqual(["deleted is not available in this account."]);
+    expect(requestExtraBindings([r2!])).toEqual([{ kind: "r2", name: "videos", mode: "existing" }, { kind: "r2", name: "deleted", mode: "existing" }]);
   });
 });

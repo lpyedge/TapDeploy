@@ -27,6 +27,7 @@ export async function generateConfigValidator() {
     format: "esm",
     platform: "neutral",
     mainFields: ["main"],
+    preserveSymlinks: true,
     legalComments: "none",
     write: false,
   });

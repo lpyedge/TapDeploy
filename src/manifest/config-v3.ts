@@ -154,13 +154,11 @@ interface ConfigV3Resource {
   metric?: "cosine" | "euclidean" | "dot-product";
 }
 
-type ConfigV3ExtraBindingKind = "r2" | "kv" | "d1" | "vectorize";
+type ConfigV3ExtraBindingKind = "r2" | "kv" | "d1" | "queue" | "vectorize";
 
 /** A kind of existing account resource the user may bind to the app's Worker in addition to the release's own. */
 export interface ConfigV3ExtraBinding {
   kind: ConfigV3ExtraBindingKind;
-  /** The most of this kind the user may add. Default 8. */
-  max?: number;
   label?: string;
   /** The Worker unit that gets them; required with several Workers. */
   unit?: string;
@@ -551,8 +549,9 @@ export function assertConfigV3Safe(config: ConfigV3): ConfigV3SafetyIssue[] {
   }
   const workerUnits = (config.units ?? [{ id: DEFAULT_V3_UNIT_ID, kind: "worker" as const }]).filter((unit) => unit.kind === "worker");
   for (const extra of extras) {
-    if (!caps.includes(extra.kind)) {
-      issues.push({ field: `extraBindings.${extra.kind}`, detail: `extra ${extra.kind} bindings need the "${extra.kind}" capability` });
+    const capability = extra.kind === "queue" ? "queues" : extra.kind;
+    if (!caps.includes(capability)) {
+      issues.push({ field: `extraBindings.${extra.kind}`, detail: `extra ${extra.kind} bindings need the "${capability}" capability` });
     }
     if (extra.unit !== undefined ? !workerUnits.some((unit) => unit.id === extra.unit) : workerUnits.length !== 1) {
       issues.push({ field: `extraBindings.${extra.kind}`, detail: extra.unit !== undefined ? `unit "${extra.unit}" is not a Worker unit of this config` : "name the Worker unit with `unit`: this config has no single Worker" });

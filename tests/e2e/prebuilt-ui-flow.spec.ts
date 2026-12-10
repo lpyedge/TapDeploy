@@ -143,7 +143,7 @@ async function mockV3Api(page: Page, mocks: FlowMocks, planStatus?: { status: nu
     expect(headers["x-tapdeploy-csrf"]).toBe(CSRF);
     // multipart/form-data: the authorized config text and the exact ZIP bytes.
     expect(headers["content-type"]).toContain("multipart/form-data");
-    const form = await new Request("http://prepare.test", { method: "POST", headers: { "content-type": headers["content-type"]! }, body: req.postDataBuffer() ?? Buffer.of() }).formData();
+    const form = await new Request("http://prepare.test", { method: "POST", headers: { "content-type": headers["content-type"]! }, body: Uint8Array.from(req.postDataBuffer() ?? []) }).formData();
     expect((JSON.parse(String(form.get("config"))) as { schemaVersion?: unknown }).schemaVersion).toBe(3);
     mocks.prepareBodies.push(Buffer.from(await (form.get("release") as Blob).arrayBuffer()));
     return json(route, {
@@ -211,6 +211,30 @@ function newMocks(): FlowMocks {
 }
 
 test.describe("prebuilt UI flow", () => {
+  test("adds existing and new extra resources as separate rows", async ({ page }) => {
+    const mocks = newMocks();
+    await mockV3Api(page, mocks);
+    await page.route("**/api/cloudflare/inventory", (route) => json(route, { accountId: "a".repeat(32), names: { r2: ["shared-photos"] } }));
+    await page.goto("/");
+    const text = JSON.stringify({ ...JSON.parse(V3_TEXT), extraBindings: [{ kind: "r2" }] });
+    await pasteV3Config(page, text);
+    await page.getByTestId("v3-local-zip").setInputFiles({ name: "release.zip", mimeType: "application/zip", buffer: zipBytes() });
+    await page.getByTestId("v3-prepare").click();
+    await page.getByTestId("v3-extra-bindings-toggle").click();
+    const panel = page.getByTestId("v3-extra-r2");
+    await panel.getByRole("button", { name: "Add R2 buckets" }).click();
+    await panel.getByLabel("Existing resource").selectOption("shared-photos");
+    await panel.getByRole("button", { name: "Add R2 buckets" }).click();
+    await panel.getByLabel("Resource 2", { exact: true }).selectOption("create");
+    await panel.getByLabel("New resource name").fill("new-photos");
+    await page.getByTestId("v3-to-deploy").click();
+    await expect(page.getByTestId("v3-plan-review")).toBeVisible();
+    expect(mocks.planBodies[0]?.extraBindings).toEqual([
+      { kind: "r2", name: "shared-photos", mode: "existing" },
+      { kind: "r2", name: "new-photos", mode: "create" },
+    ]);
+  });
+
   test("planning and deployment lock account, navigation and mutable configuration", async ({ page }) => {
     const mocks = newMocks();
     let finishPlan!: () => void;

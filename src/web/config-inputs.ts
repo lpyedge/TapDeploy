@@ -50,10 +50,9 @@ export function inputError(def: DeclaredInput, mode: InputMode, value: string): 
   return null;
 }
 
-/** A kind of existing resource the app lets the operator bind in addition to its own (config `extraBindings`). */
+/** A kind of additional resource the app lets the operator bind (config `extraBindings`). */
 export interface DeclaredExtraBinding {
-  kind: "r2" | "kv" | "d1" | "vectorize";
-  max: number;
+  kind: "r2" | "kv" | "d1" | "queue" | "vectorize";
   label: string | null;
 }
 
@@ -63,8 +62,8 @@ export function declaredExtraBindings(configText: string): DeclaredExtraBinding[
     const parsed = JSON.parse(configText) as { extraBindings?: Array<Record<string, unknown>> };
     return (Array.isArray(parsed.extraBindings) ? parsed.extraBindings : []).flatMap((raw) => {
       const kind = raw?.kind;
-      if (kind !== "r2" && kind !== "kv" && kind !== "d1" && kind !== "vectorize") return [];
-      return [{ kind, max: typeof raw.max === "number" ? raw.max : 8, label: typeof raw.label === "string" ? raw.label : null }];
+      if (kind !== "r2" && kind !== "kv" && kind !== "d1" && kind !== "queue" && kind !== "vectorize") return [];
+      return [{ kind, label: typeof raw.label === "string" ? raw.label : null }];
     });
   } catch {
     return [];

@@ -104,7 +104,7 @@ A complete example with a Worker, a Pages site, a resource and typed inputs:
   ],
 
   "extraBindings": [
-    { "kind": "r2", "unit": "api", "max": 4, "label": "Buckets to manage" }  // the user may bind up to 4 of their own buckets
+    { "kind": "r2", "unit": "api", "label": "Buckets to manage" }
   ],
 
   "inputs": [
@@ -188,25 +188,26 @@ Hyperdrive is always the user's own pick, and custom domains can always change.
 
 ### `extraBindings`
 
-Existing resources of the user's account that **they** may bind to your Worker
+Additional resources of the user's account that **they** may bind to your Worker
 in addition to the ones your release declares: for an app that works on
 whatever buckets or databases the user already has (a file manager over the
 user's R2 buckets, say). Each entry lists a `kind` (`r2`, `kv`, `d1` or
-`vectorize`) and optionally `max` (up to 16, default 8), a `label` for the
+`queue` producer, or `vectorize`) and optionally a `label` for the
 section heading and the `unit` that gets them (needed when the release has
 several Workers). Each kind may be listed once and needs its own capability.
 
 The Configure step then shows a collapsed section "Additional resources
-(optional)" with the account's existing resources of that kind to tick. This
+(optional)" with an Add button for each kind. Each added row selects an existing
+resource or creates a new one; a new Vectorize index requires dimensions and a metric. This
 is not `resources`:
 
-- **Bound only.** TapDeploy never creates, renames or deletes them, and the
-  resources stay free for any other service to use. A resource that is missing
-  blocks the plan before any write.
+- **Non-exclusive.** Existing resources are only bound, never renamed, deleted or
+  changed. New resources are created only after plan confirmation. A missing
+  existing resource or an already-existing new resource blocks the plan.
 - **Optional and any number.** Nothing is asked of a user who adds none, and a
   release that does not list `extraBindings` is unaffected.
 - **Generated names.** Each gets a binding named `R2_<NAME>`, `KV_<NAME>`,
-  `D1_<NAME>` or `VECTORIZE_<NAME>` from the resource's name (a number is
+  `D1_<NAME>`, `QUEUE_<NAME>` or `VECTORIZE_<NAME>` from the resource's name (a number is
   appended on a clash). The same resource always gets the same binding, so your
   code must not depend on the name: **find them by type**, for example by
   walking `Object.keys(env)` and keeping the values whose

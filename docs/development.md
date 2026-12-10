@@ -36,7 +36,7 @@ port 5173 (`PW_PORT` to change it). Build first for `PW_RUNTIME=node|workers`
 `tests/e2e/runtime-auth.spec.ts` and `tests/e2e/built-assets.spec.ts` (the
 compute Worker chunk and the BLAKE3 WASM are served same-origin and validate),
 which the Vite run skips. CI (`.github/workflows/ci.yml`) runs all of
-the above on every push and pull request, without secrets and without a
+the above on pushes to `main` or `master` and on pull requests, without secrets and without a
 Cloudflare account.
 
 ## Repository layout

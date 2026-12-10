@@ -347,8 +347,8 @@ export interface GraphPlanRequest {
   bindings?: Record<string, { hyperdrive: Record<string, string> }>;
   // Operator-chosen names, keyed like ReleaseResourceName.key.
   names?: Record<string, string>;
-  // Existing account resources bound next to the release's own (config `extraBindings`): the complete list.
-  extraBindings?: Array<{ kind: string; name: string }>;
+  // Additional existing or new resources bound next to the release's own: the complete list.
+  extraBindings?: Array<{ kind: string; name: string; mode: "existing" | "create"; dimensions?: number; metric?: "cosine" | "euclidean" | "dot-product" }>;
   // Secrets given a value they would not get by default (an optional one filled
   // in, a kept one replaced); names only, the values come with the deploy.
   suppliedSecrets?: string[];

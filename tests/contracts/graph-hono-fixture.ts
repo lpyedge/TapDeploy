@@ -41,6 +41,7 @@ export async function graphHonoFixture(config: ConfigV3, files: Record<string, U
   const workers = new Map<string, MockWorker>();
   const versionReads = new Map<string, number>();
   const buckets: Array<{ name: string; id: string }> = [];
+  const databases: Array<{ name: string; uuid: string }> = [];
   const namespaces: Array<{ title: string; id: string }> = [];
   // account queues plus their consumers subresource state. The seed
   // pre-populates account state before planning (an existing queue with a
@@ -140,6 +141,15 @@ export async function graphHonoFixture(config: ConfigV3, files: Record<string, U
       if (method === "POST") {
         const { name } = JSON.parse(String(init?.body)) as { name: string };
         const bucket = { name, id: `bucket-${name}` }; buckets.push(bucket); return ok(bucket);
+      }
+    }
+    if (path.endsWith("/d1/database")) {
+      if (method === "GET") return ok(databases);
+      if (method === "POST") {
+        const { name } = JSON.parse(String(init?.body)) as { name: string };
+        const database = { name, uuid: "d".repeat(32) };
+        databases.push(database);
+        return ok(database);
       }
     }
     if (path.endsWith("/storage/kv/namespaces")) {

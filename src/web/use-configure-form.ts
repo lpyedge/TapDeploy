@@ -6,13 +6,14 @@
 import { useState } from "react";
 import type { InputMode } from "../manifest/input-validation.js";
 import type { UnitDomainDraft } from "./domain-choices.js";
+import type { ExtraDraft } from "./extra-binding-choices.js";
 
 export function useConfigureForm() {
   const [mode, setMode] = useState<InputMode>("install");
   const [inputValues, setInputValues] = useState<Record<string, string>>({});
   const [nameValues, setNameValues] = useState<Record<string, string>>({});
-  // Extra bindings ticked per kind; a kind not touched yet keeps its default (what an upgrade target is bound to today).
-  const [extraValues, setExtraValues] = useState<Record<string, string[]>>({});
+  // Additional resource rows per kind; already-bound upgrade resources are read from inventory.
+  const [extraValues, setExtraValues] = useState<Record<string, ExtraDraft[]>>({});
   const [replacedSecrets, setReplacedSecrets] = useState<string[]>([]);
   const [domainDrafts, setDomainDrafts] = useState<Record<string, UnitDomainDraft>>({});
   const [hyperdriveChoices, setHyperdriveChoices] = useState<Record<string, Record<string, string>>>({});
@@ -30,7 +31,7 @@ export function useConfigureForm() {
     secretValues,
     setInput: (key: string, value: string) => setInputValues((prev) => ({ ...prev, [key]: value })),
     setName: (key: string, value: string) => setNameValues((prev) => ({ ...prev, [key]: value })),
-    setExtra: (kind: string, names: string[]) => setExtraValues((prev) => ({ ...prev, [kind]: names })),
+    setExtra: (kind: string, choices: ExtraDraft[]) => setExtraValues((prev) => ({ ...prev, [kind]: choices })),
     setDraft: (unitId: string, draft: UnitDomainDraft) => setDomainDrafts((prev) => ({ ...prev, [unitId]: draft })),
     setHyperdriveChoice: (unitId: string, binding: string, config: string) =>
       setHyperdriveChoices((prev) => ({ ...prev, [unitId]: { ...(prev[unitId] ?? {}), [binding]: config } })),

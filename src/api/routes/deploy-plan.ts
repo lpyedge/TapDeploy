@@ -55,8 +55,8 @@ interface DeployPlanBody {
   // Operator-chosen names for the release's resources and Pages projects:
   // `{ "<kind>:<release name>" | "pages:<unitId>": name }` (resource-names.ts).
   names?: unknown;
-  // Extra bindings the operator adds: `[{ kind: "r2" | "kv" | "d1" | "vectorize", name }]` of existing account
-  // resources, as far as the config's `extraBindings` allows (extra-bindings.ts). The complete list on every plan.
+  // Additional resources selected or created by the operator, limited to
+  // the kinds authorized by config `extraBindings`. The complete list on every plan.
   extraBindings?: unknown;
   // Names of declared secrets the operator gives a value they would not get by
   // default (an optional one filled in, an existing one replaced); the values
@@ -201,7 +201,7 @@ function buildSpecs({ body, publicOrigin }: PlanRequest, { config, release }: Op
     const cloudflare = specs[unitId]!.cloudflare;
     cloudflare.domains = [...(cloudflare.domains ?? []), ...entries];
   }
-  return { specs, prepared, planConfig: renamed.config, inputs: inputs.inputs };
+  return { specs, prepared, planConfig: renamed.config, inputs: inputs.inputs, extra: extra.value };
 }
 
 /** The capabilities the release really needs: the graph's, plus what only the wrangler files reveal. */
@@ -308,7 +308,7 @@ async function planGraph(request: PlanRequest): Promise<Response> {
   const opened = await openRelease(request);
   const { config, configHash, release } = opened;
   const mode: InputMode = body.mode === "upgrade" ? "upgrade" : "install";
-  const { specs, prepared, planConfig, inputs } = buildSpecs(request, opened, mode);
+  const { specs, prepared, planConfig, inputs, extra } = buildSpecs(request, opened, mode);
 
   const installPolicies = (config.install?.policies ?? []).map((policy) => policy.kind);
   const graph = buildDeployGraph({
@@ -330,6 +330,14 @@ async function planGraph(request: PlanRequest): Promise<Response> {
     throw error;
   }
   requireTargetMode(graph, snapshots, specs, mode);
+  for (const choice of extra) {
+    if (choice.mode !== "create") continue;
+    const snapshot = snapshots[choice.unitId];
+    const inventories = snapshot && { r2: snapshot.r2Buckets, kv: snapshot.kvNamespaces, d1: snapshot.d1Databases, queue: snapshot.queues, vectorize: snapshot.vectorizeIndexes };
+    if (!inventories || inventories[choice.kind].some((entry) => entry.name === choice.name)) {
+      throw new PlanRefusal(409, { error: "EXTRA_RESOURCE_EXISTS", detail: `${choice.kind} "${choice.name}" already exists; choose the existing resource or another name` });
+    }
+  }
   resolveAccountChoices(specs, snapshots, body.bindings);
 
   const graphPlan = await buildGraphDeployPlan(
